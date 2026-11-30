@@ -1,0 +1,25 @@
+// Use num projeto Firebase NOVO, só para o guestbook.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /guestbook/{id} {
+      // visitante só lê o que você aprovou
+      allow read: if resource.data.approved == true;
+
+      // visitante só cria mensagem pequena, sempre como "não aprovada"
+      allow create: if request.resource.data.keys().hasOnly(['name', 'msg', 'at', 'approved'])
+        && request.resource.data.keys().hasAll(['name', 'msg', 'at', 'approved'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 24
+        && request.resource.data.msg is string
+        && request.resource.data.msg.size() >= 1
+        && request.resource.data.msg.size() <= 280
+        && request.resource.data.approved == false
+        && request.resource.data.at == request.time;
+
+      // aprovar e apagar: só pelo console
+      allow update, delete: if false;
+    }
+  }
+}

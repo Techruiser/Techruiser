@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>guestbook // layer 04</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0f0a17;--line:#2f2242;--text:#cfc6dc;--dim:#8b7ca6;--violet:#b092e0;--red:#d0537c;--white:#f1ecf8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg) repeating-linear-gradient(transparent 0 3px,rgba(176,146,224,.05) 3px 4px);
+       color:var(--text);font:15px/1.5 'Courier Prime','Courier New',monospace}
+  header{background:linear-gradient(#bdb2cf,#e9e5ee 60%,#cfc3d6);color:#17101f;text-align:center}
+  header svg{display:block;width:100%;height:90px}
+  h1{margin:0;padding:0 16px 22px;font-size:34px;text-shadow:3px 2px rgba(163,38,90,.45),-3px -2px rgba(91,58,153,.45)}
+  main{max-width:640px;margin:0 auto;padding:28px 16px 60px;border-left:1.5px solid #4b3967}
+  @media (max-width:700px){main{margin:0 0 0 10px}}
+  label{display:block;color:var(--violet);margin:14px 0 4px}
+  input,textarea{width:100%;background:#161021;border:1px solid var(--line);color:var(--white);font:inherit;padding:10px}
+  textarea{min-height:90px;resize:vertical}
+  input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--violet);outline-offset:1px}
+  button{margin-top:14px;background:none;border:1px solid var(--red);color:var(--red);font:inherit;font-weight:700;padding:9px 18px;cursor:pointer}
+  button:hover{background:var(--red);color:var(--bg)}
+  button:disabled{opacity:.4;cursor:default}
+  .trap{position:absolute;left:-9999px}
+  #status{min-height:22px;color:var(--dim)}
+  h2{font-size:15px;color:var(--red);margin:34px 0 10px;border-bottom:1px dashed var(--line);padding-bottom:8px}
+  article{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+  article b{color:var(--white)} article time{color:var(--dim);font-size:13px;margin-left:10px}
+  article p{margin:4px 0 0;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 800 90" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke="#17101f">
+    <path d="M0 14Q200 66 400 30T800 22M0 34Q220 90 440 48T800 46M0 56Q180 92 420 68T800 70"/>
+    <path d="M0 8Q400 50 800 4" stroke-width=".6"/>
+  </svg>
+  <h1>guestbook</h1>
+</header>
+<main>
+  <form id="form">
+    <label for="name">quem é você</label>
+    <input id="name" maxlength="24" required autocomplete="nickname">
+    <label for="msg">deixe um rastro</label>
+    <textarea id="msg" maxlength="280" required></textarea>
+    <input class="trap" id="site" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <button id="send">transmitir</button>
+    <p id="status" role="status"></p>
+  </form>
+  <h2>rastros</h2>
+  <div id="list">carregando...</div>
+</main>
+<script type="module">
+  import config from './firebase-config.js';
+
+  const $ = id => document.getElementById(id);
+  const SDK = 'https://www.gstatic.com/firebasejs/13.4.0';
+
+  async function start() {
+    if (!config) {
+      $('send').disabled = true;
+      $('list').textContent = 'sem sinal: o guestbook ainda não foi configurado.';
+      return;
+    }
+    const { initializeApp } = await import(`${SDK}/firebase-app.js`);
+    const { getFirestore, collection, addDoc, getDocs, query, where, limit, serverTimestamp } =
+      await import(`${SDK}/firebase-firestore.js`);
+    const book = collection(getFirestore(initializeApp(config)), 'guestbook');
+
+    $('form').addEventListener('submit', async event => {
+      event.preventDefault();
+      if ($('site').value) return;              // campo armadilha para robôs
+      const name = $('name').value.trim(), msg = $('msg').value.trim();
+      if (!name || !msg) return;
+      $('send').disabled = true;
+      $('status').textContent = 'transmitindo...';
+      try {
+        await addDoc(book, { name, msg, approved: false, at: serverTimestamp() });
+        $('form').reset();
+        $('status').textContent = 'recebido. aparece aqui depois de aprovado.';
+      } catch (error) {
+        console.error(error);
+        $('status').textContent = 'a transmissão falhou. tente de novo.';
+      }
+      $('send').disabled = false;
+    });
+
+    const snapshot = await getDocs(query(book, where('approved', '==', true), limit(200)));
+    const entries = snapshot.docs.map(d => d.data()).sort((a, b) => b.at.toMillis() - a.at.toMillis());
+    $('list').textContent = entries.length ? '' : 'nenhum rastro ainda.';
+    for (const entry of entries) {
+      // textContent: nada que o visitante escreve vira HTML
+      const item = document.createElement('article');
+      const who = document.createElement('b'), when = document.createElement('time'), text = document.createElement('p');
+      who.textContent = entry.name;
+      when.textContent = entry.at.toDate().toLocaleDateString('pt-BR');
+      text.textContent = entry.msg;
+      item.append(who, when, text);
+      $('list').append(item);
+    }
+  }
+
+  start().catch(error => {
+    console.error(error);
+    $('list').textContent = 'sem sinal: não deu para carregar as mensagens.';
+  });
+</script>
+</body>
+</html>
